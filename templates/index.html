@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Rules Manager</title>
+<style>
+:root {
+    --bg: #0f172a;
+    --panel: #111827;
+    --border: #1f2933;
+    --text: #e5e7eb;
+    --muted: #9ca3af;
+    --accent: #38bdf8;
+    --danger: #ef4444;
+    --success: #22c55e;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+}
+
+.container {
+    max-width: 1000px;
+    margin: 40px auto;
+    background: var(--panel);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.4);
+}
+
+/* Tabs */
+.tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+}
+
+.tab {
+    padding: 16px 24px;
+    cursor: pointer;
+    color: var(--muted);
+    border-bottom: 2px solid transparent;
+}
+
+.tab.active {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+}
+
+.tab-content {
+    display: none;
+    padding: 24px;
+}
+
+.tab-content.active {
+    display: block;
+}
+
+/* Table */
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th, td {
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+}
+
+th {
+    color: var(--muted);
+    font-weight: 600;
+}
+
+/* Rule name */
+.rule-name {
+    color: var(--accent);
+    cursor: pointer;
+}
+
+/* Description slide */
+.rule-desc {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.3s ease;
+    color: var(--muted);
+    padding-left: 12px;
+}
+
+.rule-desc.open {
+    max-height: 200px;
+    margin-top: 6px;
+}
+
+/* Toggle */
+.toggle {
+    position: relative;
+    display: inline-block;
+    width: 46px;
+    height: 26px;
+}
+
+.toggle input {
+    display: none;
+}
+
+.slider {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+
+    background: #1f2937;
+    border: 1px solid #374151;
+    border-radius: 26px;
+
+    cursor: pointer;
+    transition: background 0.2s, border 0.2s, box-shadow 0.2s;
+
+    box-sizing: border-box;
+}
+
+.slider::before {
+    content: "";
+    position: absolute;
+    height: 18px;
+    width: 18px;
+    left: 4px;
+    top: 3px;
+    background: #e5e7eb;
+    border-radius: 50%;
+    transition: transform 0.2s, background 0.2s;
+}
+
+/* ON state */
+.toggle input:checked + .slider {
+    background: #15803d;
+    border-color: #22c55e;
+    box-shadow: 0 0 0 2px rgba(34,197,94,0.25);
+}
+
+.toggle input:checked + .slider::before {
+    transform: translateX(20px);
+    background: white;
+}
+
+/* Hover feedback */
+.slider:hover {
+    border-color: #60a5fa;
+}
+
+/* Delete */
+.delete {
+    color: var(--danger);
+    cursor: pointer;
+    font-size: 18px;
+}
+
+/* Editor */
+textarea {
+    width: 100%;
+    min-height: 200px;
+    background: #020617;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    resize: vertical;
+}
+
+.buttons {
+    margin-top: 16px;
+    display: flex;
+    gap: 12px;
+}
+
+button {
+    background: var(--accent);
+    border: none;
+    color: black;
+    padding: 10px 18px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+button.secondary {
+    background: #334155;
+    color: var(--text);
+}
+
+.message {
+    margin-top: 12px;
+    font-weight: 600;
+}
+
+.message.success { color: var(--success); }
+.message.error { color: var(--danger); }
+
+
+button.danger {
+    background: #7f1d1d;
+    color: #fee2e2;
+}
+
+button.danger:hover {
+    background: #991b1b;
+}
+
+</style>
+</head>
+
+<body>
+<div class="container">
+    <div class="tabs">
+        <div class="tab active" data-tab="rules">Rules</div>
+        <div class="tab" data-tab="editor">Editor</div>
+    </div>
+
+    <!-- Rules Tab -->
+    <div class="tab-content active" id="rules">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+            <button class="secondary danger" onclick="reloadFromGit()">
+                Reload from Git
+            </button>
+        </div>
+
+        <table id="rulesTable">
+            <thead>
+                <tr>
+                    <th>Rule</th>
+                    <th>Enabled</th>
+                    <th>Delete</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <!-- Editor Tab -->
+    <div class="tab-content" id="editor">
+        <textarea id="editorText" placeholder="Enter rule definition..."></textarea>
+        <div class="buttons">
+            <button class="secondary" onclick="validateRule()">Validate</button>
+            <button onclick="saveRule()">Save</button>
+        </div>
+        <div id="editorMessage" class="message"></div>
+    </div>
+</div>
+
+<script>
+/* Tabs */
+document.querySelectorAll('.tab').forEach(tab => {
+    tab.onclick = () => {
+        document.querySelectorAll('.tab, .tab-content')
+            .forEach(el => el.classList.remove('active'));
+        tab.classList.add('active');
+        document.getElementById(tab.dataset.tab).classList.add('active');
+    };
+});
+
+/* Load rules */
+async function loadRules() {
+    const res = await fetch('/api/rules');
+    const rules = await res.json();
+    const tbody = document.querySelector('#rulesTable tbody');
+    tbody.innerHTML = '';
+
+    rules.forEach(r => {
+        const tr = document.createElement('tr');
+
+        tr.innerHTML = `
+            <td>
+                <div class="rule-name">${r.name}</div>
+                <div class="rule-desc">${r.description}</div>
+            </td>
+            <td>
+                <label class="toggle">
+                    <input type="checkbox" ${r.enabled ? 'checked' : ''}>
+                    <span class="slider"></span>
+                </label>
+            </td>
+            <td class="delete">🗑</td>
+        `;
+
+        /* Toggle description */
+        tr.querySelector('.rule-name').onclick = () => {
+            tr.querySelector('.rule-desc').classList.toggle('open');
+        };
+
+        /* Toggle rule */
+        tr.querySelector('input').onchange = e => {
+            fetch('/api/rule/toggle', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ name: r.name, enabled: e.target.checked })
+            });
+        };
+
+        /* Delete rule */
+        tr.querySelector('.delete').onclick = () => {
+            fetch('/api/rule/delete', {
+                method: 'DELETE',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ name: r.name })
+            }).then(loadRules);
+        };
+
+        tbody.appendChild(tr);
+    });
+}
+
+/* Editor actions */
+async function validateRule() {
+    const text = editorText.value;
+    const msg = document.getElementById('editorMessage');
+
+    const res = await fetch('/api/rule/validate', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ text })
+    });
+
+    const r = await res.json();
+    msg.textContent = r.message;
+    msg.className = 'message ' + (r.success ? 'success' : 'error');
+}
+
+async function saveRule() {
+    const text = editorText.value;
+    const msg = document.getElementById('editorMessage');
+
+    const res = await fetch('/api/rule/save', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ text })
+    });
+
+    const r = await res.json();
+    msg.textContent = r.message;
+    msg.className = 'message ' + (r.success ? 'success' : 'error');
+    if (r.success) loadRules();
+}
+
+async function reloadFromGit() {
+    const confirmed = confirm(
+        "⚠ WARNING:\n\n" +
+        "This will reload rules from Git.\n" +
+        "All custom rules NOT coming from Git will be permanently removed.\n\n" +
+        "Do you want to continue?"
+    );
+
+    if (!confirmed) return;
+
+    try {
+        const res = await csrfFetch('/api/rules/reload', {
+            method: 'POST'
+        });
+
+        const r = await res.json();
+
+        if (!res.ok || !r.success) {
+            alert("Reload failed: " + (r.message || "unknown error"));
+            return;
+        }
+
+        alert("Rules successfully reloaded from Git.");
+        loadRules();
+    } catch (err) {
+        alert("Reload failed: network error");
+    }
+}
+
+
+/* Init */
+loadRules();
+</script>
+</body>
+</html>
